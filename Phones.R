@@ -98,3 +98,38 @@ rf_auc <- auc(roc(test_data$y_num, rf_probs, quiet = TRUE))
 print(rf_cm)
 cat(sprintf("Random Forest Accuracy: %.2f%%\n", rf_acc * 100))
 cat(sprintf("Random Forest AUC: %.4f\n\n", rf_auc))
+
+
+suppressMessages({
+  if (!require("e1071")) install.packages("e1071")
+  library(e1071)
+})
+
+# Sample a representative 5,000-row subset so radial SVM trains quickly
+set.seed(123)
+svm_train_sample <- train_data[sample(seq_len(nrow(train_data)), 5000), ]
+
+svm_model <- svm(y ~ . - y_num, data = svm_train_sample, probability = TRUE, kernel = "radial")
+
+svm_pred_obj <- predict(svm_model, newdata = test_data, probability = TRUE)
+svm_probs <- attr(svm_pred_obj, "probabilities")[, "yes"]
+svm_preds <- factor(svm_pred_obj, levels = levels(test_data$y))
+
+svm_cm <- table(Actual = test_data$y, Predicted = svm_preds)
+svm_acc <- sum(diag(svm_cm)) / sum(svm_cm)
+svm_auc <- auc(roc(test_data$y_num, svm_probs, quiet = TRUE))
+
+
+print(svm_cm)
+cat(sprintf("SVM Accuracy: %.2f%%\n", svm_acc * 100))
+cat(sprintf("SVM AUC: %.4f\n\n", svm_auc))
+
+
+results_summary <- data.frame(
+  Model = c("Logistic Regression (GLM)", "Pruned Decision Tree", "Random Forest", "Support Vector Machine"),
+  Accuracy_Pct = round(c(glm_acc, dt_acc, rf_acc, svm_acc) * 100, 2),
+  AUC = round(c(glm_auc, dt_auc, rf_auc, svm_auc), 4)
+)
+
+
+print(results_summary)
