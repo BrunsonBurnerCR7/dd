@@ -55,3 +55,46 @@ glm_auc <- auc(roc(test_data$y_num, glm_probs, quiet = TRUE))
 print(glm_cm)
 cat(sprintf("GLM Accuracy: %.2f%%\n", glm_acc * 100))
 cat(sprintf("GLM AUC: %.4f\n\n", glm_auc))
+
+# Fit full classification tree using rpart
+suppressMessages({
+  if (!require("rpart")) install.packages("rpart")
+  library(rpart)
+})
+
+dt_model <- rpart(y ~ . - y_num, data = train_data, method = "class")
+
+# Prune tree using optimal complexity parameter (cp) from cross-validation
+best_cp <- dt_model$cptable[which.min(dt_model$cptable[, "xerror"]), "CP"]
+dt_pruned <- prune(dt_model, cp = best_cp)
+
+# Predict probabilities and classes on test set
+dt_probs <- predict(dt_pruned, newdata = test_data, type = "prob")[, "yes"]
+dt_preds <- predict(dt_pruned, newdata = test_data, type = "class")
+
+dt_cm <- table(Actual = test_data$y, Predicted = dt_preds)
+dt_acc <- sum(diag(dt_cm)) / sum(dt_cm)
+dt_auc <- auc(roc(test_data$y_num, dt_probs, quiet = TRUE))
+
+print(dt_cm)
+cat(sprintf("Decision Tree Accuracy: %.2f%%\n", dt_acc * 100))
+cat(sprintf("Decision Tree AUC: %.4f\n\n", dt_auc))
+
+suppressMessages({
+  if (!require("randomForest")) install.packages("randomForest")
+  library(randomForest)
+})
+
+# Train Random Forest with 100 trees
+rf_model <- randomForest(y ~ . - y_num, data = train_data, ntree = 100, importance = TRUE)
+
+rf_probs <- predict(rf_model, newdata = test_data, type = "prob")[, "yes"]
+rf_preds <- predict(rf_model, newdata = test_data, type = "response")
+
+rf_cm <- table(Actual = test_data$y, Predicted = rf_preds)
+rf_acc <- sum(diag(rf_cm)) / sum(rf_cm)
+rf_auc <- auc(roc(test_data$y_num, rf_probs, quiet = TRUE))
+
+print(rf_cm)
+cat(sprintf("Random Forest Accuracy: %.2f%%\n", rf_acc * 100))
+cat(sprintf("Random Forest AUC: %.4f\n\n", rf_auc))
