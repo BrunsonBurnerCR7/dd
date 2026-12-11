@@ -10,7 +10,7 @@ This project predicts whether a bank client will subscribe to a term deposit (`y
 5. Deep Learning Neural Network (`torch`)
 
 ## Files
-- `phones.R`: Main R script for data cleaning, 80/20 train-test splitting (`set.seed(123)`), model training, evaluation, and generating 5 visualizations.
+- `Phones.R`: Main R script for data cleaning, 80/20 train-test splitting (`set.seed(123)`), model training, evaluation, and generating 5 visualizations.
 - `project` / `project.csv`: Bank marketing dataset (41,188 rows, 21 columns).
 
 ## Required Packages
@@ -24,5 +24,5 @@ This project predicts whether a bank client will subscribe to a term deposit (`y
    ```
 2. Run the script:
    ```r
-   source("phones.R")
+   source("Phones.R")
    ```
