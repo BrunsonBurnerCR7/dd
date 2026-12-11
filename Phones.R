@@ -208,9 +208,6 @@ nn_cm <- table(Actual = test_data$y, Predicted = nn_preds)
 nn_acc <- sum(diag(nn_cm)) / sum(nn_cm)
 nn_auc <- auc(roc(test_data$y_num, nn_probs, quiet = TRUE))
 
-cat("========================================================\n")
-cat("MODEL 5: DEEP LEARNING NEURAL NETWORK (TORCH)\n")
-cat("========================================================\n")
 print(nn_cm)
 cat(sprintf("Neural Net Accuracy: %.2f%%\n", nn_acc * 100))
 cat(sprintf("Neural Net AUC: %.4f\n\n", nn_auc))
@@ -224,3 +221,116 @@ results_summary <- data.frame(
 
 
 print(results_summary)
+
+suppressMessages({
+  if (!require("ggplot2")) install.packages("ggplot2")
+  if (!require("rpart.plot")) install.packages("rpart.plot")
+  library(ggplot2)
+  library(rpart.plot)
+})
+
+# --- PLOT 1: Class Imbalance EDA (Justifies using AUC over Accuracy alone) ---
+p1 <- ggplot(bank_clean, aes(x = y, fill = y)) +
+  geom_bar(width = 0.55, show.legend = FALSE) +
+  geom_text(stat = "count", aes(label = format(after_stat(count), big.mark = ",")), vjust = -0.5, size = 4) +
+  scale_fill_manual(values = c("no" = "#4A6FA5", "yes" = "#E07A5F")) +
+  labs(
+    title = "Target Class Distribution: Term Deposit Subscription",
+    subtitle = "Class imbalance (88.7% No vs. 11.3% Yes) motivates ROC-AUC evaluation",
+    x = "Subscribed (y)",
+    y = "Number of Clients"
+  ) +
+  theme_minimal(base_size = 13) +
+  ylim(0, 41000)
+
+print(p1)
+
+# --- PLOT 2: Pruned Decision Tree (Colorful & Readable) ---
+rpart.plot(
+  dt_pruned,
+  type = 2,
+  extra = 104,
+  fallen.leaves = TRUE,
+  box.palette = "BuGn",
+  shadow.col = "gray",
+  main = "Pruned Decision Tree for Term Deposit Subscription"
+)
+
+# --- PLOT 3: Random Forest Variable Importance (Colorful Top 15) ---
+rf_imp <- as.data.frame(importance(rf_model))
+rf_imp$Feature <- rownames(rf_imp)
+rf_imp_top <- rf_imp[order(rf_imp$MeanDecreaseGini, decreasing = TRUE), ][1:15, ]
+
+p3 <- ggplot(rf_imp_top, aes(x = reorder(Feature, MeanDecreaseGini), y = MeanDecreaseGini, fill = MeanDecreaseGini)) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  scale_fill_gradient(low = "#74C69D", high = "#1B4332") +
+  labs(
+    title = "Top 15 Most Important Predictors (Random Forest)",
+    subtitle = "Ranked by Mean Decrease in Gini Impurity",
+    x = NULL,
+    y = "Mean Decrease in Gini"
+  ) +
+  theme_minimal(base_size = 13)
+
+print(p3)
+
+# --- PLOT 4: Deep Learning Training vs. Validation Loss Curve (Torch) ---
+nn_hist_long <- rbind(
+  data.frame(Epoch = nn_history_df$Epoch, Split = "Training Loss", Loss = nn_history_df$Train_Loss),
+  data.frame(Epoch = nn_history_df$Epoch, Split = "Validation Loss", Loss = nn_history_df$Val_Loss)
+)
+
+p4 <- ggplot(nn_hist_long, aes(x = Epoch, y = Loss, color = Split)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 1.8) +
+  scale_color_manual(values = c("Training Loss" = "#2B6CB0", "Validation Loss" = "#DD6B20")) +
+  labs(
+    title = "Neural Network Training vs. Validation Loss (25 Epochs)",
+    subtitle = "Validation loss plateaus near Epoch 20 (~0.194) while training loss continues dropping",
+    x = "Epoch",
+    y = "Binary Cross-Entropy Loss",
+    color = NULL
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "top")
+
+print(p4)
+
+# --- PLOT 5: Zoomed Multi-Model ROC Comparison (Clean ggplot2) ---
+roc_list <- list(
+  "GLM" = roc(test_data$y_num, glm_probs, quiet = TRUE),
+  "Decision Tree" = roc(test_data$y_num, dt_probs, quiet = TRUE),
+  "Random Forest" = roc(test_data$y_num, rf_probs, quiet = TRUE),
+  "SVM (Radial)" = roc(test_data$y_num, svm_probs, quiet = TRUE),
+  "Deep Learning" = roc(test_data$y_num, nn_probs, quiet = TRUE)
+)
+
+roc_df <- do.call(rbind, lapply(names(roc_list), function(m) {
+  r <- roc_list[[m]]
+  data.frame(
+    Model = sprintf("%s (AUC = %.3f)", m, auc(r)),
+    FPR = 1 - r$specificities,
+    TPR = r$sensitivities
+  )
+}))
+
+p5 <- ggplot(roc_df, aes(x = FPR, y = TPR, color = Model)) +
+  geom_line(linewidth = 1.1) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "grey60") +
+  coord_cartesian(xlim = c(0, 0.45), ylim = c(0.55, 1.0)) +
+  scale_color_brewer(palette = "Set1") +
+  labs(
+    title = "ROC Curve Comparison (Zoomed Top-Left Region)",
+    subtitle = "Comparing discrimination across all 5 classification models on the test set",
+    x = "False Positive Rate (1 - Specificity)",
+    y = "True Positive Rate (Sensitivity)",
+    color = NULL
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    legend.position = c(0.72, 0.25),
+    legend.background = element_rect(fill = alpha("white", 0.85), color = NA)
+  )
+
+print(p5)
