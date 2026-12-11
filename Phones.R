@@ -125,10 +125,101 @@ cat(sprintf("SVM Accuracy: %.2f%%\n", svm_acc * 100))
 cat(sprintf("SVM AUC: %.4f\n\n", svm_auc))
 
 
+suppressMessages({
+  if (!require("torch")) install.packages("torch")
+  library(torch)
+})
+if (!torch_is_installed()) install_torch()
+
+# 1. One-hot encode categorical predictors and standardize (mean 0, sd 1)
+x_all <- scale(model.matrix(y ~ . - y_num - 1, data = bank_clean))
+x_train_nn <- x_all[train_idx, ]
+x_test_nn <- x_all[-train_idx, ]
+y_train_nn <- train_data$y_num
+y_test_nn <- test_data$y_num
+
+# 2. Split training set into 80% train / 20% validation to track learning curves
+set.seed(123)
+val_idx <- sample(seq_len(nrow(x_train_nn)), size = 0.2 * nrow(x_train_nn))
+
+x_tr_t <- torch_tensor(x_train_nn[-val_idx, ], dtype = torch_float())
+y_tr_t <- torch_tensor(matrix(y_train_nn[-val_idx], ncol = 1), dtype = torch_float())
+x_val_t <- torch_tensor(x_train_nn[val_idx, ], dtype = torch_float())
+y_val_t <- torch_tensor(matrix(y_train_nn[val_idx], ncol = 1), dtype = torch_float())
+x_te_t <- torch_tensor(x_test_nn, dtype = torch_float())
+
+# 3. Define 3-layer Neural Network (Input -> 32 ReLU + Dropout -> 16 ReLU + Dropout -> 1 Logit)
+torch_manual_seed(123)
+nn_model <- nn_sequential(
+  nn_linear(ncol(x_train_nn), 32),
+  nn_relu(),
+  nn_dropout(0.3),
+  nn_linear(32, 16),
+  nn_relu(),
+  nn_dropout(0.2),
+  nn_linear(16, 1)
+)
+
+optimizer <- optim_adam(nn_model$parameters, lr = 0.002)
+
+# 4. Train for 25 epochs with mini-batches of 256
+epochs <- 25
+batch_size <- 256
+n_tr <- nrow(x_tr_t)
+nn_history_df <- data.frame(Epoch = 1:epochs, Train_Loss = NA, Val_Loss = NA)
+
+for (ep in 1:epochs) {
+  nn_model$train()
+  perm <- sample(n_tr)
+  epoch_losses <- c()
+  
+  for (start in seq(1, n_tr, by = batch_size)) {
+    idx <- perm[start:min(start + batch_size - 1, n_tr)]
+    optimizer$zero_grad()
+    out <- nn_model(x_tr_t[idx, ])
+    loss <- nnf_binary_cross_entropy_with_logits(out, y_tr_t[idx, ])
+    loss$backward()
+    optimizer$step()
+    epoch_losses <- c(epoch_losses, as.numeric(loss$item()))
+  }
+  
+  nn_model$eval()
+  with_no_grad({
+    val_out <- nn_model(x_val_t)
+    val_loss <- nnf_binary_cross_entropy_with_logits(val_out, y_val_t)$item()
+  })
+  
+  nn_history_df$Train_Loss[ep] <- mean(epoch_losses)
+  nn_history_df$Val_Loss[ep] <- val_loss
+  
+  if (ep %% 5 == 0) {
+    cat(sprintf("Epoch %2d/%d | Train Loss: %.4f | Val Loss: %.4f\n", ep, epochs, mean(epoch_losses), val_loss))
+  }
+}
+
+# 5. Predict probabilities & evaluate on test set
+nn_model$eval()
+with_no_grad({
+  nn_probs <- as.numeric(torch_sigmoid(nn_model(x_te_t)))
+})
+nn_preds <- factor(ifelse(nn_probs > 0.5, "yes", "no"), levels = c("no", "yes"))
+
+nn_cm <- table(Actual = test_data$y, Predicted = nn_preds)
+nn_acc <- sum(diag(nn_cm)) / sum(nn_cm)
+nn_auc <- auc(roc(test_data$y_num, nn_probs, quiet = TRUE))
+
+cat("========================================================\n")
+cat("MODEL 5: DEEP LEARNING NEURAL NETWORK (TORCH)\n")
+cat("========================================================\n")
+print(nn_cm)
+cat(sprintf("Neural Net Accuracy: %.2f%%\n", nn_acc * 100))
+cat(sprintf("Neural Net AUC: %.4f\n\n", nn_auc))
+
+
 results_summary <- data.frame(
-  Model = c("Logistic Regression (GLM)", "Pruned Decision Tree", "Random Forest", "Support Vector Machine"),
-  Accuracy_Pct = round(c(glm_acc, dt_acc, rf_acc, svm_acc) * 100, 2),
-  AUC = round(c(glm_auc, dt_auc, rf_auc, svm_auc), 4)
+  Model = c("Logistic Regression (GLM)", "Pruned Decision Tree", "Random Forest", "Support Vector Machine", "Deep Learning (Torch)"),
+  Accuracy_Pct = round(c(glm_acc, dt_acc, rf_acc, svm_acc, nn_acc) * 100, 2),
+  AUC = round(c(glm_auc, dt_auc, rf_auc, svm_auc, nn_auc), 4)
 )
 
 
