@@ -51,10 +51,11 @@ glm_cm <- table(Actual = test_data$y, Predicted = glm_preds)
 glm_acc <- sum(diag(glm_cm)) / sum(glm_cm)
 glm_auc <- auc(roc(test_data$y_num, glm_probs, quiet = TRUE))
 
-# Model One
+# Model 1: Logistic Regression
+cat("\n--- Logistic Regression (GLM) ---\n")
 print(glm_cm)
-cat(sprintf("GLM Accuracy: %.2f%%\n", glm_acc * 100))
-cat(sprintf("GLM AUC: %.4f\n\n", glm_auc))
+cat(sprintf("Accuracy: %.2f%% | AUC: %.4f\n", glm_acc * 100, glm_auc))
+
 
 # Fit full classification tree using rpart
 suppressMessages({
@@ -76,9 +77,10 @@ dt_cm <- table(Actual = test_data$y, Predicted = dt_preds)
 dt_acc <- sum(diag(dt_cm)) / sum(dt_cm)
 dt_auc <- auc(roc(test_data$y_num, dt_probs, quiet = TRUE))
 
+# Model 2: Pruned Decision Tree
+cat("\n--- Pruned Decision Tree ---\n")
 print(dt_cm)
-cat(sprintf("Decision Tree Accuracy: %.2f%%\n", dt_acc * 100))
-cat(sprintf("Decision Tree AUC: %.4f\n\n", dt_auc))
+cat(sprintf("Accuracy: %.2f%% | AUC: %.4f\n", dt_acc * 100, dt_auc))
 
 suppressMessages({
   if (!require("randomForest")) install.packages("randomForest")
@@ -95,9 +97,10 @@ rf_cm <- table(Actual = test_data$y, Predicted = rf_preds)
 rf_acc <- sum(diag(rf_cm)) / sum(rf_cm)
 rf_auc <- auc(roc(test_data$y_num, rf_probs, quiet = TRUE))
 
+# Model 3: Random Forest
+cat("\n--- Random Forest ---\n")
 print(rf_cm)
-cat(sprintf("Random Forest Accuracy: %.2f%%\n", rf_acc * 100))
-cat(sprintf("Random Forest AUC: %.4f\n\n", rf_auc))
+cat(sprintf("Accuracy: %.2f%% | AUC: %.4f\n", rf_acc * 100, rf_auc))
 
 
 suppressMessages({
@@ -119,11 +122,10 @@ svm_cm <- table(Actual = test_data$y, Predicted = svm_preds)
 svm_acc <- sum(diag(svm_cm)) / sum(svm_cm)
 svm_auc <- auc(roc(test_data$y_num, svm_probs, quiet = TRUE))
 
-
+# Model 4: SVM (Radial)
+cat("\n--- Support Vector Machine ---\n")
 print(svm_cm)
-cat(sprintf("SVM Accuracy: %.2f%%\n", svm_acc * 100))
-cat(sprintf("SVM AUC: %.4f\n\n", svm_auc))
-
+cat(sprintf("Accuracy: %.2f%% | AUC: %.4f\n", svm_acc * 100, svm_auc))
 
 suppressMessages({
   if (!require("torch")) install.packages("torch")
@@ -208,10 +210,10 @@ nn_cm <- table(Actual = test_data$y, Predicted = nn_preds)
 nn_acc <- sum(diag(nn_cm)) / sum(nn_cm)
 nn_auc <- auc(roc(test_data$y_num, nn_probs, quiet = TRUE))
 
+# Model 5: Neural Network (Torch)
+cat("\n--- Neural Network (Torch) ---\n")
 print(nn_cm)
-cat(sprintf("Neural Net Accuracy: %.2f%%\n", nn_acc * 100))
-cat(sprintf("Neural Net AUC: %.4f\n\n", nn_auc))
-
+cat(sprintf("Accuracy: %.2f%% | AUC: %.4f\n", nn_acc * 100, nn_auc))
 
 results_summary <- data.frame(
   Model = c("Logistic Regression (GLM)", "Pruned Decision Tree", "Random Forest", "Support Vector Machine", "Deep Learning (Torch)"),
@@ -219,7 +221,8 @@ results_summary <- data.frame(
   AUC = round(c(glm_auc, dt_auc, rf_auc, svm_auc, nn_auc), 4)
 )
 
-
+# Summary Table
+cat("\n--- Model Comparison ---\n")
 print(results_summary)
 
 suppressMessages({
