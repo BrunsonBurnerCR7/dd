@@ -26,7 +26,7 @@ bank_clean$y_num <- ifelse(bank_clean$y == "yes", 1, 0)
 # Set seed for 100% reproducible results
 set.seed(123)
 
-# 80/20 Stratified Train/Test Split
+# 80/20 Random Train/Test Split
 train_idx <- sample(seq_len(nrow(bank_clean)), size = 0.8 * nrow(bank_clean))
 train_data <- bank_clean[train_idx, ]
 test_data <- bank_clean[-train_idx, ]
@@ -88,7 +88,9 @@ suppressMessages({
 })
 
 # Train Random Forest with 100 trees
+set.seed(123)
 rf_model <- randomForest(y ~ . - y_num, data = train_data, ntree = 100, importance = TRUE)
+
 
 rf_probs <- predict(rf_model, newdata = test_data, type = "prob")[, "yes"]
 rf_preds <- predict(rf_model, newdata = test_data, type = "response")
@@ -134,11 +136,13 @@ suppressMessages({
 if (!torch_is_installed()) install_torch()
 
 # 1. One-hot encode categorical predictors and standardize (mean 0, sd 1)
-x_all <- scale(model.matrix(y ~ . - y_num - 1, data = bank_clean))
+x_raw <- model.matrix(y ~ . - y_num - 1, data = bank_clean)
+x_mu <- colMeans(x_raw[train_idx, ])
+x_sd <- apply(x_raw[train_idx, ], 2, sd); x_sd[x_sd == 0] <- 1
+x_all <- sweep(sweep(x_raw, 2, x_mu, "-"), 2, x_sd, "/")
 x_train_nn <- x_all[train_idx, ]
-x_test_nn <- x_all[-train_idx, ]
-y_train_nn <- train_data$y_num
-y_test_nn <- test_data$y_num
+x_test_nn  <- x_all[-train_idx, ]
+y_train_nn <- bank_clean$y_num[train_idx]
 
 # 2. Split training set into 80% train / 20% validation to track learning curves
 set.seed(123)
@@ -290,7 +294,7 @@ p4 <- ggplot(nn_hist_long, aes(x = Epoch, y = Loss, color = Split)) +
   scale_color_manual(values = c("Training Loss" = "#2B6CB0", "Validation Loss" = "#DD6B20")) +
   labs(
     title = "Neural Network Training vs. Validation Loss (25 Epochs)",
-    subtitle = "Validation loss plateaus near Epoch 20 (~0.194) while training loss continues dropping",
+    subtitle = "Validation loss is flat near Epoch 20 (~0.194) while training loss continues dropping",
     x = "Epoch",
     y = "Binary Cross-Entropy Loss",
     color = NULL
